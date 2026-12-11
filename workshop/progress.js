@@ -1,6 +1,5 @@
 import {materialStatus, issue} from '../ingredients/allocation.js';
 import {demand} from './rules.js';
-import {lesson} from './menu.js';
 
 export function stageStatus(work) {
   const materials = new Map(materialStatus(work).map(row => [row.food,row]));
@@ -21,7 +20,7 @@ export function handout(work, lot, at) {
 }
 
 export function demonstrated(work,id,at) {
-  lesson(work.plan.menu,id);
+  demand(work.plan.steps.some(step => step.id === id),'missing_step','没有这个示范环节',404);
   const row = stageStatus(work).find(item => item.id === id);
   demand(row.allowed,'not_ready','请先领取本环节食材并完成前置环节',409,
     {missing:row.missing,before:row.waitingFor,done:Boolean(row.done)});

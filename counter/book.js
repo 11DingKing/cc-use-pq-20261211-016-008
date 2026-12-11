@@ -1,11 +1,12 @@
 import {DatabaseSync} from 'node:sqlite';
-import {groups,menuList,groupPlan,recipe,lesson} from '../workshop/menu.js';
+import {groups,menuList,groupPlan,recipe,planLesson} from '../workshop/menu.js';
 import {demand,expectRevision} from '../workshop/rules.js';
 import {inventory,allocate,reserve,materialStatus} from '../ingredients/allocation.js';
 import {forecast,remaining,foodDemand} from '../ingredients/forecast.js';
 import {stageStatus,handout,demonstrated,finish} from '../workshop/progress.js';
 import {detail,overview,printable,actionLog} from '../workshop/records.js';
 import {teachingSummary} from '../workshop/summary.js';
+import {proposeSeat,jointInspect,jointConfirm} from '../workshop/joint.js';
 
 const decode = row => row && JSON.parse(row.value);
 function canonical(value) {
@@ -49,7 +50,7 @@ export function counter(path,clock=()=>new Date()) {
   function list() {
     return {menus:menuList(),groups:works().map(work => ({
       id:work.id,label:work.plan.label,menu:recipe(work.plan.menu).title,
-      count:work.plan.count,state:work.state,revision:work.revision,
+      joint:Boolean(work.joint),count:work.plan.count,state:work.state,revision:work.revision,
     }))};
   }
   function preview(id,input=null) {
@@ -72,11 +73,12 @@ export function counter(path,clock=()=>new Date()) {
         return {...decode(prior),reused:true};
       }
       const work = group(id);
-      expectRevision(work,input.revision);
+      if (action !== 'seat') expectRevision(work,input.revision);
       const at = clock().toISOString();
       let next;
       if (action === 'plan' || action === 'cancel' || action === 'reserve') {
         demand(['draft','reserved'].includes(work.state),'inactive','已经发料的小组不能改变准备稿');
+        demand(!work.joint,'already_joint','拼堂合案生效后不能修改单菜准备稿');
         if (action==='cancel') demand(work.state==='reserved','not_reserved','没有可取消的准备承诺');
         if (action==='reserve') demand(work.state==='draft','already_reserved','已经锁定备料');
         const plan = action === 'plan' ? groupPlan(input) : work.plan;
@@ -84,7 +86,9 @@ export function counter(path,clock=()=>new Date()) {
         const allocation = state === 'reserved' ? reserve(plan,works(),id) : [];
         next = {...work,revision:work.revision+1,plan,state,allocation,
           history:[...work.history,{kind:action,at}]};
-      } else if (action === 'issue') next = handout(work,input.lot,at);
+      } else if (action === 'seat') next = proposeSeat(work,input,at);
+      else if (action === 'joint') next = jointConfirm(work,input,works(),at);
+      else if (action === 'issue') next = handout(work,input.lot,at);
       else if (action === 'step') next = demonstrated(work,input.step,at);
       else {
         demand(action==='finish','unknown_action','未知操作',404);
@@ -92,6 +96,7 @@ export function counter(path,clock=()=>new Date()) {
       }
       write.run(id,JSON.stringify(next));
       const output = {id,revision:next.revision,state:next.state,at};
+      if (action === 'seat') output.seat = next.seats[input.seat];
       save.run(key,signature,JSON.stringify(output));
       db.exec('COMMIT');
       return {...output,reused:false};
@@ -106,12 +111,16 @@ export function counter(path,clock=()=>new Date()) {
     supply:()=>remaining(works()),
     stockDetail:food=>({lots:inventory(works()).filter(row=>row.food===food),demand:foodDemand(works(),food)}),
     forecast:(id,proposal)=>forecast(group(id),proposal,works()),
+    joint:(id,input={})=>{
+      const {plan,...view}=jointInspect(group(id),input,works());
+      return view;
+    },
     materials:id=>({id,state:group(id).state,revision:group(id).revision,rows:materialStatus(group(id))}),
     stages:id=>{
       const work=group(id);
       return {id,state:work.state,revision:work.revision,steps:stageStatus(work),summary:teachingSummary(work)};
     },
-    explanation:(id,step)=>lesson(group(id).plan.menu,step),
+    explanation:(id,step)=>planLesson(group(id).plan,step),
     history:id=>actionLog(group(id)),
     records:()=>works().filter(work=>work.record).map(work=>overview(work.record)),
     record:id=>detail(group(id).record),

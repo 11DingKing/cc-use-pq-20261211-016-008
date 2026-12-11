@@ -54,6 +54,16 @@ export function groupPlan(input) {
   };
 }
 
+export function planLesson(plan,id) {
+  const own = plan.steps.find(step => step.id === id);
+  if (own?.explanation) return own;
+  return lesson(plan.menu,id);
+}
+
+export function menuTitles(plan) {
+  return (plan.menus ?? [plan.menu]).map(id => recipe(id).title);
+}
+
 export function lesson(menu,id) {
   const found = recipe(menu).steps.find(step => step.id === id);
   demand(found,'missing_step','没有这个示范环节',404);

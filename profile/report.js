@@ -10,11 +10,21 @@ function format(n) {
   return Number.isFinite(n) ? Math.round(n).toLocaleString('zh-CN') : '未采集';
 }
 
+function entryTotal(variant) {
+  return Object.values(variant.buckets.entry).reduce((sum, cell) => sum + cell.wire, 0);
+}
+
+function windowTotal(variant) {
+  return (variant.window?.script?.wire ?? 0) + (variant.window?.api?.wire ?? 0);
+}
+
 function compare(single, split) {
   const first = cells(single.buckets,'entry','script');
   const second = cells(split.buckets,'entry','script');
   const metrics = [
     ['首页脚本传输字节', first.wire, second.wire],
+    ['首页总传输字节', entryTotal(single), entryTotal(split)],
+    ['拼堂合案窗口新增传输字节', windowTotal(single), windowTotal(split)],
     ['首页 API 请求数', cells(single.buckets,'entry','api').count, cells(split.buckets,'entry','api').count],
     ['首次内容绘制 ms',single.initial.display.paint['first-contentful-paint'],split.initial.display.paint['first-contentful-paint']],
     ['全流程脚本执行 ms',single.runtime.ScriptDuration*1000,split.runtime.ScriptDuration*1000],
@@ -72,7 +82,9 @@ export function markdown(report) {
       '### 请求时间线','',...trafficTable(variant),'');
   }
   lines.push('## 实际业务核对','','课后记录工作版 '+split.outcome.record.revision+'。',
-    '领料响应中断后通过原操作号确认。两个构建的完成记录、库存和竞争组状态一致。','');
+    '领料响应中断后通过原操作号确认。两个构建的完成记录、库存和竞争组状态一致。',
+    '双菜拼堂：两席分歧在合案前被拦截，共用青菜按每人 90 克一次归并，',
+    '缺口确认返回 409 且原单菜锁定不变，合案后 6 道环节与归并批次写入课后记录。','');
   return lines.join('\n');
 }
 

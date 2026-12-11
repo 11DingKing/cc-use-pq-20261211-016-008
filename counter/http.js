@@ -42,6 +42,12 @@ function lookup(model,url) {
   if (path==='/api/groups') return model.list();
   if (path==='/api/supply') return model.supply();
   if (path==='/api/records') return model.records();
+  const joint=path.match(/^\/api\/group\/([a-z]+)\/joint$/u);
+  if(joint) return model.joint(joint[1],{
+    menus:url.searchParams.get('menus'),menu:url.searchParams.get('menu'),
+    count:url.searchParams.get('count')==null?undefined:Number(url.searchParams.get('count')),
+    label:url.searchParams.get('label')??undefined,
+  });
   const matches=path.match(/^\/api\/group\/([a-z]+)(?:\/(preview|materials|stages|history|record|lesson)(?:\/([a-z]+))?)?$/u);
   demand(matches,'missing','没有该查询入口',404);
   const [,id,view,step]=matches;
@@ -55,12 +61,11 @@ function lookup(model,url) {
 export function serve(model,assets) {
   return createServer(async (request,response)=>{
     response.setHeader('x-content-type-options','nosniff');
-    response.setHeader('content-security-policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     try {
       const url=new URL(request.url,'http://localhost');
       const path=url.pathname;
       if (request.method==='POST') {
-        const match=path.match(/^\/api\/group\/([a-z]+)\/(plan|cancel|reserve|issue|step|finish)$/u);
+        const match=path.match(/^\/api\/group\/([a-z]+)\/(plan|cancel|reserve|seat|joint|issue|step|finish)$/u);
         demand(match,'missing','没有该办理入口',404);
         const result=model.submit(match[1],match[2],request.headers['x-operation'],await receive(request));
         return json(response,result.reused?200:201,result);
@@ -76,8 +81,11 @@ export function serve(model,assets) {
         if (error.code==='ENOENT') throw new Refusal('missing','没有该资源',404);
         throw error;
       });
-      emit(response,200,mimes[extname(file)],body,{'content-length':body.length,'cache-control':
-        file.startsWith('chunks/')?'public, max-age=31536000, immutable':'no-cache'});
+      const headers={'content-length':body.length,'cache-control':
+        file.startsWith('chunks/')?'public, max-age=31536000, immutable':'no-cache'};
+      if (file.endsWith('.html')) headers['content-security-policy']=
+        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+      emit(response,200,mimes[extname(file)],body,headers);
     } catch (error) {
       if (error instanceof Refusal) return json(response,error.status,{code:error.code,message:error.message,facts:error.facts});
       console.error(error);

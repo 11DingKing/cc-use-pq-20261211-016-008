@@ -33,3 +33,6 @@ img {width:100%;height:auto;border-radius:.35rem;background:#f3e8d2}
 @media(max-width:620px) {.grid {grid-template-columns:1fr}.hero{padding-block:1.2rem}}
 .meter {margin-block:.5rem}
 .checklist {padding-inline-start:1.2rem;margin-block:.4rem;color:#675947;overflow-wrap:anywhere}
+.seats {display:grid;gap:.6rem;min-width:0}
+.seats form,.seats > div {min-width:0}
+@media(min-width:620px) {.seats {grid-template-columns:1fr 1fr}}

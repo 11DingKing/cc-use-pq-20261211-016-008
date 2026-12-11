@@ -68,7 +68,18 @@ export async function preparation(host,id,menus,events) {
   change.addEventListener('input',dirty);
   const controls=actions(lock);
   if (state==='reserved') controls.append(button('释放备料承诺',()=>events.submit('cancel',{revision}),{class:'alt','data-cancel':true}));
+  const jointSlot=el('div',{'aria-live':'polite'});
+  const jointButton=button(result.joint?'查看已锁定合案':'分席提报与拼堂合案',async()=>{
+    jointSlot.textContent='正在打开…';
+    try {
+      const {jointPanel}=await import('./joint.js');
+      if (!events.signal.aborted) await jointPanel(jointSlot,id,menus,events);
+    } catch(error) {
+      if (!events.signal.aborted) jointSlot.textContent=error.message;
+    }
+  },{class:'alt','data-joint-open':true,disabled:!available});
   host.replaceChildren(h(2,plan.label+' · 准备稿',{'data-prep':id}),status,
+    ...(result.joint?[p('双菜拼堂 · '+result.plan.menus.map(m=>menus.find(x=>x.id===m)?.title??m).join(' + '),{class:'note','data-prep-joint':true})]:[]),
     ...(available?[panel(h(3,'调整准备稿'),change)]:[]),suggestions,list,preview,
-    ...(available?[controls]:[]));
+    ...(available?[controls,actions(jointButton),jointSlot]:[]));
 }

@@ -75,3 +75,23 @@ test('layout metric resets after idle gap and limits long session windows',()=>{
   assert.ok(Math.abs(stability(Array.from({length:12},(_,i)=>({at:i*500,value:.01})))-.1)<1e-9);
   assert.equal(stability([{at:100,value:.03},{at:1100,value:.04}]),.04);
 });
+
+test('joint panel stays out of the startup graph and within the mobile budget',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'prep-joint-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const manifest=await bundle(directory);
+  const comparison=budget(manifest);
+  const startup=manifest.split.filter(file=>comparison.split.urls.includes(file.url));
+  assert.ok(startup.every(file=>!file.sources.includes('client/joint.js')));
+  const joint=manifest.split.find(file=>file.sources.includes('client/joint.js'));
+  assert.ok(joint);
+  assert.ok(joint.url.startsWith('chunks/'));
+  assert.ok(joint.bytes<=6500,'合案窗口脚本 '+joint.bytes);
+  assert.ok(comparison.split.bytes<comparison.single.bytes*.7);
+  assert.ok(comparison.split.bytes<=7800);
+  const main=manifest.split.find(file=>file.url==='main.js');
+  const entry=manifest.split.filter(file=>comparison.split.urls.includes(file.url))
+    .reduce((sum,file)=>sum+file.bytes,0);
+  assert.ok(entry<=12500);
+  assert.ok(main.sources.includes('client/main.js'));
+});

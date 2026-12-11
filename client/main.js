@@ -27,6 +27,7 @@ async function overview() {
   top.replaceChildren(el('ul',{class:'grid'},...list.groups.map(group=>el('li',{class:'card'},
     h(3,group.label),p(group.menu+' · '+group.count+' 人'),
     p(states[group.state],{'data-state':group.id}),
+    ...(group.joint?[p('双菜拼堂 · 已合案',{class:'note','data-joint-tag':group.id})]:[]),
     actions(button('进入小组',()=>open(group.id,'prep'),{'data-group':group.id}))))));
 }
 

@@ -75,8 +75,10 @@ async function visit(variant) {
     assert.equal(happened.initial.display.viewport, happened.initial.display.content);
     const layout = stability(happened.end.display.layout);
     assert.ok(layout <= .1, '累积布局偏移 ' + layout);
+    assert.equal(happened.end.display.viewport, 390);
+    const window=phases(happened.requests.filter(row=>row.phase==='joint')).joint ?? {};
     return {
-      outcome:happened.result, buckets, layout,
+      outcome:happened.result, buckets, layout, window,
       initial:happened.initial, runtime:happened.end.values,
       waterfall:waterfall(happened.requests),
     };
@@ -92,6 +94,24 @@ try {
   const split = await visit('split');
   assert.deepEqual(split.outcome, single.outcome);
   assert.ok(split.buckets.entry.script.wire < single.buckets.entry.script.wire * .7);
+  for (const [variant, report] of Object.entries({single, split})) {
+    assert.deepEqual(Object.keys(report.buckets.entry).sort(), ['api','other','script']);
+    assert.equal(report.buckets.entry.api.count, 1);
+    if (variant === 'split') {
+      const entry = Object.values(report.buckets.entry)
+        .reduce((sum, cell) => sum + cell.wire, 0);
+      assert.ok(entry <= 12500, '首屏总传输 ' + entry);
+      assert.ok(report.buckets.entry.script.wire <= 7800,
+        '首屏脚本 ' + report.buckets.entry.script.wire);
+      assert.ok(report.buckets.entry.script.wire < single.buckets.entry.script.wire * .7);
+    }
+    const added = (report.window.script?.wire ?? 0) + (report.window.api?.wire ?? 0);
+    assert.ok(added <= 12000, '合案窗口传输 ' + added);
+    if (variant === 'split') {
+      assert.ok((report.window.script?.wire ?? 0) <= 6500, '合案窗口脚本 ' + report.window.script?.wire);
+      assert.deepEqual(report.buckets.entry.api, single.buckets.entry.api);
+    }
+  }
   const output = {chromium:browser.version(), standard, single, split};
   const where = resolve(process.env.PREP_REPORT ?? 'dist/report');
   await mkdir(where, {recursive:true});
@@ -100,7 +120,7 @@ try {
   for (const [name, report] of Object.entries({single, split})) {
     console.log(name, JSON.stringify({
       startup:report.buckets.entry, phases:report.buckets, layout:report.layout,
-      paint:report.initial.display.paint, runtime:report.runtime,
+      paint:report.initial.display.paint, runtime:report.runtime, window:report.window,
       flour:report.outcome.supply.find(row => row.id === 'flour'),
       revision:report.outcome.record.revision, calls:report.waterfall.length,
     }, null, 2));
